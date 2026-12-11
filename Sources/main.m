@@ -26,7 +26,7 @@ static NSInteger TargetBrightness(void) {
 @property NSStatusItem *statusItem;
 @property PreferencesLink *preferencesLink;
 @property NSTask *preferencesTask;
-@property BOOL reopenPreferences;
+@property PreferencesMessageType pendingWindow;
 @property BOOL waitingForPreferencesEdit;
 @property BOOL authorizing;
 @property NSURL *journal;
@@ -133,6 +133,7 @@ static CGEventRef ObserveInput(__unused CGEventTapProxy proxy, CGEventType type,
         [menu addItemWithTitle:[self toggleTitle] action:@selector(toggle:) keyEquivalent:@""].target = self;
         [menu addItem:NSMenuItem.separatorItem];
         [menu addItemWithTitle:@"设置…" action:@selector(showPreferences:) keyEquivalent:@","].target = self;
+        [menu addItemWithTitle:@"关于" action:@selector(showAbout:) keyEquivalent:@""].target = self;
         [menu addItemWithTitle:@"退出 DimBar" action:@selector(terminate:) keyEquivalent:@"q"].target = NSApp;
         [NSMenu popUpContextMenu:menu withEvent:event forView:button];
         return;
@@ -370,28 +371,37 @@ static CGEventRef ObserveInput(__unused CGEventTapProxy proxy, CGEventType type,
     if (self.preferencesLink || self.preferencesTask) {
         return;
     }
-    if (self.reopenPreferences) {
-        self.reopenPreferences = NO;
-        [self showPreferences:nil];
+    PreferencesMessageType pendingWindow = self.pendingWindow;
+    if (pendingWindow != PreferencesNoMessage) {
+        self.pendingWindow = PreferencesNoMessage;
+        [self showWindow:pendingWindow];
     } else {
         malloc_zone_pressure_relief(NULL, 0);
     }
 }
 
 - (void)showPreferences:(__unused id)sender {
-    if ([self.preferencesLink send:PreferencesShow value:0]) {
+    [self showWindow:PreferencesShow];
+}
+
+- (void)showAbout:(__unused id)sender {
+    [self showWindow:PreferencesShowAbout];
+}
+
+- (void)showWindow:(PreferencesMessageType)window {
+    if ([self.preferencesLink send:window value:0]) {
         return;
     }
     if (self.preferencesTask) {
-        self.reopenPreferences = YES;
+        self.pendingWindow = window;
         return;
     }
-    if (![self launchPreferences]) {
-        [self showAlert:@"无法打开 DimBar 设置" detail:@"请重试，或退出并重新打开 DimBar。"];
+    if (![self launchPreferences:window]) {
+        [self showAlert:@"无法打开 DimBar 窗口" detail:@"请重试，或退出并重新打开 DimBar。"];
     }
 }
 
-- (BOOL)launchPreferences {
+- (BOOL)launchPreferences:(PreferencesMessageType)window {
     int sockets[2];
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) != 0) {
         return NO;
@@ -435,7 +445,7 @@ static CGEventRef ObserveInput(__unused CGEventTapProxy proxy, CGEventType type,
     self.preferencesLink = link;
     [link send:PreferencesBrightness value:(int32_t)TargetBrightness()];
     [self sendPowerState];
-    return [link send:PreferencesShow value:0];
+    return [link send:window value:0];
 }
 
 - (void)receivePreference:(PreferencesMessageType)type value:(int32_t)value {

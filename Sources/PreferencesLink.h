@@ -2,7 +2,9 @@
 #include <stdint.h>
 
 typedef NS_ENUM(int32_t, PreferencesMessageType) {
+    PreferencesNoMessage,
     PreferencesShow,
+    PreferencesShowAbout,
     PreferencesBrightness,
     PreferencesPowerState,
     PreferencesSetPower,

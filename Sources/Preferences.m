@@ -5,9 +5,12 @@
 
 #import "PreferencesLink.h"
 
+static NSString *const projectURL = @"https://github.com/pliu2021/dimbar";
+
 @interface PreferencesWindow : NSObject <NSApplicationDelegate, NSWindowDelegate>
 @property PreferencesLink *link;
 @property NSWindow *preferences;
+@property NSWindow *about;
 @property NSButton *startAtLoginCheckbox;
 @property NSButton *loginApprovalButton;
 @property NSSlider *brightnessSlider;
@@ -22,6 +25,9 @@
 @implementation PreferencesWindow
 
 - (void)showAlert:(NSString *)title detail:(NSString *)detail {
+    if (!self.preferences) {
+        return;
+    }
     NSAlert *alert = [NSAlert new];
     alert.alertStyle = NSAlertStyleWarning;
     alert.messageText = title;
@@ -132,6 +138,70 @@
     [self.preferences makeKeyAndOrderFront:nil];
 }
 
+- (void)showAbout {
+    if (!self.about) {
+        self.about = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 310, 156)
+            styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskFullSizeContentView
+            backing:NSBackingStoreBuffered defer:NO];
+        self.about.title = @"关于 DimBar";
+        self.about.titleVisibility = NSWindowTitleHidden;
+        self.about.titlebarAppearsTransparent = YES;
+        self.about.movableByWindowBackground = YES;
+        self.about.releasedWhenClosed = NO;
+        self.about.delegate = self;
+        [self.about center];
+
+        NSString *version = [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"未知";
+        NSMutableParagraphStyle *centered = [NSMutableParagraphStyle new];
+        centered.alignment = NSTextAlignmentCenter;
+        centered.lineSpacing = 3;
+        NSFont *detailFont = [NSFont systemFontOfSize:NSFont.smallSystemFontSize];
+        NSString *title = [NSString stringWithFormat:@"DimBar\n版本 %@", version];
+        NSMutableAttributedString *headingText = [[NSMutableAttributedString alloc] initWithString:title attributes:@{
+            NSFontAttributeName: detailFont,
+            NSForegroundColorAttributeName: NSColor.secondaryLabelColor,
+            NSParagraphStyleAttributeName: centered
+        }];
+        [headingText addAttributes:@{
+            NSFontAttributeName: [NSFont systemFontOfSize:28 weight:NSFontWeightSemibold],
+            NSForegroundColorAttributeName: NSColor.labelColor
+        } range:[title rangeOfString:@"DimBar"]];
+        NSTextField *heading = [NSTextField labelWithAttributedString:headingText];
+        heading.maximumNumberOfLines = 2;
+
+        NSTextField *authorLabel = [NSTextField labelWithString:@"作者 Pengfei"];
+        authorLabel.textColor = NSColor.secondaryLabelColor;
+        NSButton *repoLink = [NSButton buttonWithTitle:projectURL target:self action:@selector(openProject:)];
+        repoLink.bordered = NO;
+        repoLink.attributedTitle = [[NSAttributedString alloc] initWithString:projectURL attributes:@{
+            NSFontAttributeName: detailFont,
+            NSForegroundColorAttributeName: NSColor.linkColor,
+            NSUnderlineStyleAttributeName: @(NSUnderlineStyleSingle)
+        }];
+        repoLink.toolTip = @"在浏览器中打开 GitHub 项目";
+
+        NSView *content = self.about.contentView;
+        for (NSView *view in @[heading, authorLabel, repoLink]) {
+            view.translatesAutoresizingMaskIntoConstraints = NO;
+            [content addSubview:view];
+        }
+        [NSLayoutConstraint activateConstraints:@[
+            [heading.topAnchor constraintEqualToAnchor:content.topAnchor constant:28],
+            [heading.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+            [authorLabel.topAnchor constraintEqualToAnchor:heading.bottomAnchor constant:13],
+            [authorLabel.centerXAnchor constraintEqualToAnchor:content.centerXAnchor],
+            [repoLink.topAnchor constraintEqualToAnchor:authorLabel.bottomAnchor constant:12],
+            [repoLink.centerXAnchor constraintEqualToAnchor:content.centerXAnchor]
+        ]];
+    }
+    [NSApp activate];
+    [self.about makeKeyAndOrderFront:nil];
+}
+
+- (void)openProject:(__unused id)sender {
+    [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:projectURL]];
+}
+
 - (void)changeTargetBrightness:(NSControl *)sender {
     double percent = sender == self.brightnessField && !sender.objectValue ? NAN : sender.doubleValue;
     if (!isfinite(percent)) {
@@ -153,15 +223,37 @@
     self.loginApprovalButton.hidden = !requiresApproval;
 }
 
-- (void)windowDidBecomeKey:(__unused NSNotification *)notification {
-    [self refreshLoginItemControls];
+- (void)windowDidBecomeKey:(NSNotification *)notification {
+    if (notification.object == self.preferences) {
+        [self refreshLoginItemControls];
+    }
 }
 
-- (void)windowWillClose:(__unused NSNotification *)notification {
-    if (self.brightnessField.currentEditor && ![self.preferences makeFirstResponder:nil]) {
-        [self.brightnessField abortEditing];
+- (void)windowWillClose:(NSNotification *)notification {
+    if (notification.object == self.about) {
+        self.about.delegate = nil;
+        self.about = nil;
+    } else if (notification.object == self.preferences) {
+        if (self.brightnessField.currentEditor && ![self.preferences makeFirstResponder:nil]) {
+            [self.brightnessField abortEditing];
+        }
+        self.preferences.delegate = nil;
+        self.preferences = nil;
+        self.startAtLoginCheckbox = nil;
+        self.loginApprovalButton = nil;
+        self.brightnessSlider = nil;
+        self.brightnessField = nil;
+        self.brightnessStepper = nil;
+        self.powerCheckbox = nil;
+        self.revokeButton = nil;
     }
-    dispatch_async(dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
+    if (!self.about && !self.preferences) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!self.about && !self.preferences) {
+                [NSApp terminate:nil];
+            }
+        });
+    }
 }
 
 - (void)changeStartAtLogin:(NSButton *)sender {
@@ -192,6 +284,9 @@
     switch (type) {
         case PreferencesShow:
             [self showPreferences];
+            break;
+        case PreferencesShowAbout:
+            [self showAbout];
             break;
         case PreferencesBrightness:
             self.targetBrightness = value;
