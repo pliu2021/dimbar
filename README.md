@@ -1,5 +1,16 @@
 # DimBar
 
+**A native macOS menu bar utility to temporarily dim the built-in display and restore its previous brightness on keyboard or mouse activity.** Designed for Intel Macs running macOS 15; supports adjustable target brightness, optional low-power mode and launch at login. No always-running polling timer.
+
+[中文使用说明](#使用) · [Build from source](#构建)
+
+```bash
+make
+open build/DimBar.app
+```
+
+Requires Xcode or Command Line Tools. Grant Input Monitoring permission for activity-based restore. Uses a private macOS brightness API, so compatibility with future macOS versions and Apple Silicon is not guaranteed.
+
 适用于 macOS 15 和 Intel x86_64 的原生菜单栏工具。
 
 ## 使用
